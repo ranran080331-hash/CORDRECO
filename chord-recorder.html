@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>コード譜レコーダー</title>
+<style>
+:root{--bg:#f5f2ea;--fg:#1c1b1a;--mut:#7b756b;--line:#d8d2c5;--sf:#fffdf8;--felt:#a12d2d;--ok:#2f6b4f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171615;--fg:#f0ece3;--mut:#9b958b;--line:#34312d;--sf:#201f1d;--felt:#d4504f;--ok:#7bc4a0}}
+:root[data-theme="dark"]{--bg:#171615;--fg:#f0ece3;--mut:#9b958b;--line:#34312d;--sf:#201f1d;--felt:#d4504f;--ok:#7bc4a0}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line)}
+input{flex:1;min-width:0;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--sf)}
+.b{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--sf);cursor:pointer}
+.b:focus-visible,#rb:focus-visible,input:focus-visible{outline:3px solid var(--felt);outline-offset:2px}
+main{flex:1;position:relative;min-height:0;overflow:hidden}
+iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;background:#fff;transform-origin:0 0}
+#zl{font-size:12px;color:var(--mut);min-width:3em;text-align:center}
+#hint{position:absolute;inset:0;padding:24px 20px;overflow:auto;max-width:34em}
+#hint h1{font-size:20px;margin:0 0 12px}
+#hint p{margin:0 0 10px;color:var(--mut)}
+footer{border-top:1px solid var(--line);background:var(--sf);padding:6px 10px}
+#msg{font-size:13px;color:var(--felt);padding:2px 0 6px}
+#msg:empty{display:none}
+.row{display:flex;align-items:center;gap:8px}
+#time{font:600 20px/1 ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums;min-width:3.3em}
+.meter{flex:1;min-width:24px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#lv{display:block;height:100%;width:0;background:var(--ok);transition:width .06s linear}
+.b.sm{min-width:44px;height:44px;padding:0 10px;font-size:14px}
+#rb{flex:none;width:60px;height:60px;border-radius:50%;border:3px solid var(--fg);background:var(--sf);display:grid;place-items:center;cursor:pointer;padding:0;transition:width .15s,height .15s}
+#rb::after{content:"";width:38px;height:38px;border-radius:50%;background:var(--felt);transition:border-radius .15s,width .15s,height .15s}
+body.on #rb{width:46px;height:46px;border-width:2px}
+body.on #rb::after{border-radius:5px;width:18px;height:18px}
+body.on #ls{display:none}
+#list{position:absolute;left:0;right:0;bottom:0;max-height:75%;overflow:auto;background:var(--bg);border-top:1px solid var(--line);padding:12px 12px 16px;box-shadow:0 -8px 24px rgba(0,0,0,.18)}
+#list[hidden]{display:none}
+.it{padding:12px 0;border-bottom:1px solid var(--line)}
+.it .n{font-weight:600;background:none;border:0;padding:0;text-align:left;width:100%;cursor:pointer}
+.it .n.edit{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--sf)}
+.it small{color:var(--mut)}
+.it audio{width:100%;margin:8px 0}
+.it .acts{display:flex;gap:8px;flex-wrap:wrap}
+.it .acts .b{height:40px;padding:0 12px;font-size:14px}
+.empty{color:var(--mut);padding:12px 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <input id="u" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="コード譜のURLを貼り付け" aria-label="コード譜のURL">
+  <button class="b" id="go">開く</button>
+  <button class="b sm" id="zo" aria-label="縮小">－</button><span id="zl">100%</span><button class="b sm" id="zi" aria-label="拡大">＋</button>
+</header>
+<main>
+  <iframe id="fr" title="コード譜" hidden></iframe>
+  <div id="hint">
+    <h1>コード譜を見ながら録音</h1>
+    <p>iPhoneのSafariは、別のタブやアプリに切り替えると録音が止まります。そこでこのページの中にコード譜を表示して、画面の下の録音ボタンをそのまま押せるようにしています。</p>
+    <p>上の欄にコード譜のURLを貼り付けて「開く」を押してください。真っ白のままのサイトは埋め込みを許可していません。その場合は、コード譜をスクリーンショットで見ながら録音するか、ホーム画面に追加して使ってください。</p>
+  </div>
+  <section id="list" hidden aria-label="録音一覧"></section>
+</main>
+<footer>
+  <div id="msg" role="status"></div>
+  <div class="row">
+    <div id="time">00:00</div><div class="meter"><i id="lv"></i></div>
+    <button class="b sm" id="pause" disabled aria-label="一時停止">⏸</button>
+    <button id="rb" data-s="idle" aria-label="録音を開始"></button>
+    <button class="b sm" id="ls">一覧 0</button>
+  </div>
+</footer>
+<script>
+const $=s=>document.querySelector(s);
+const h=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);c.forEach(x=>e.append(x));return e};
+let db=null,items=[],stream,rec,chunks=[],ctx,an,raf,tick,lock,mime='',t0=0,acc=0,state='idle',lv=0;
+
+/* ---------- storage ---------- */
+function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open('chord-rec',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('r',{keyPath:'id',autoIncrement:true});
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+const dbop=(mode,fn)=>new Promise((res,rej)=>{if(!db)return res(null);
+  const t=db.transaction('r',mode),q=fn(t.objectStore('r'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)});
+async function load(){
+  try{db=await openDb();items=(await dbop('readonly',s=>s.getAll()))||[];}
+  catch(e){db=null;msg('このブラウザでは録音の保存ができません。この画面を開いている間だけ一覧に残ります。')}
+  items.sort((a,b)=>b.date-a.date);render();
+}
+async function save(it){try{const id=await dbop('readwrite',s=>s.put(it));if(id)it.id=id}catch(e){msg('録音の保存に失敗しました。空き容量を確認してください。')}}
+async function del(it){try{await dbop('readwrite',s=>s.delete(it.id))}catch(e){}}
+
+/* ---------- helpers ---------- */
+function msg(t){$('#msg').textContent=t||''}
+const fmt=ms=>{const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const stamp=d=>{d=new Date(d);const z=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}`};
+function pick(){const c=['audio/webm;codecs=opus','audio/mp4','audio/webm','audio/aac'];
+  return c.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||''}
+function errText(e){
+  switch(e&&e.name){
+    case 'NotAllowedError':case 'SecurityError':return 'マイクが許可されていません。iPhoneの「設定」→「Safari」→「マイク」で許可し、ページを開き直してください。';
+    case 'NotFoundError':return 'マイクが見つかりません。接続を確認してください。';
+    case 'NotReadableError':return 'マイクを他のアプリが使っています。ほかのアプリを閉じてからもう一度試してください。';
+    default:return 'マイクを開始できませんでした。'+(e&&e.message?'('+e.message+')':'')}}
+function elapsed(){return state==='rec'?acc+performance.now()-t0:acc}
+function setState(s){state=s;const rb=$('#rb');rb.dataset.s=s;
+  rb.setAttribute('aria-label',s==='idle'?'録音を開始':'録音を停止');
+  const p=$('#pause');p.disabled=s==='idle';p.textContent=s==='pause'?'▶':'⏸';p.setAttribute('aria-label',s==='pause'?'再開':'一時停止');document.body.classList.toggle('on',s!=='idle')}
+
+/* ---------- recording ---------- */
+async function start(){
+  msg('');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
+    return msg('このブラウザは録音に対応していません。iOS 14.3以降のSafariで開いてください。')}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){return msg(errText(e))}
+  try{
+    ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();
+    an=ctx.createAnalyser();an.fftSize=1024;ctx.createMediaStreamSource(stream).connect(an);
+  }catch(e){an=null}
+  mime=pick();chunks=[];
+  try{rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined)}catch(e){stream.getTracks().forEach(t=>t.stop());return msg('録音形式に対応していません。')}
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=finish;
+  stream.getAudioTracks()[0].onended=()=>{if(state!=='idle'){msg('録音が中断されました。ここまでの音声を保存します。');stop()}};
+  acc=0;t0=performance.now();rec.start(1000);setState('rec');
+  tick=setInterval(()=>{$('#time').textContent=fmt(elapsed())},200);meterLoop();
+  try{if(navigator.wakeLock)lock=await navigator.wakeLock.request('screen')}catch(e){}
+}
+function togglePause(){
+  if(state==='rec'){rec.pause();acc+=performance.now()-t0;setState('pause')}
+  else if(state==='pause'){rec.resume();t0=performance.now();setState('rec')}
+}
+function stop(){
+  if(state==='idle')return;
+  if(state==='rec')acc+=performance.now()-t0;
+  setState('idle');
+  try{if(rec.state!=='inactive')rec.stop()}catch(e){finish()}
+  stream.getTracks().forEach(t=>t.stop());
+  clearInterval(tick);cancelAnimationFrame(raf);$('#lv').style.width='0';
+  try{ctx&&ctx.close()}catch(e){}
+  try{lock&&lock.release()}catch(e){}
+}
+async function finish(){
+  const type=(rec&&rec.mimeType)||mime||'audio/mp4';
+  const blob=new Blob(chunks,{type});chunks=[];
+  $('#time').textContent=fmt(acc);
+  if(!blob.size)return msg('音声が記録されませんでした。もう一度録音してください。');
+  const it={name:'録音 '+stamp(Date.now()),date:Date.now(),dur:acc,type,blob};
+  items.unshift(it);await save(it);render();
+}
+function meterLoop(){
+  if(!an)return;const buf=new Uint8Array(an.fftSize);
+  (function f(){an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));
+    lv=Math.max(m/128,lv*.85);$('#lv').style.width=Math.min(100,lv*130)+'%';raf=requestAnimationFrame(f)})();
+}
+const toggle=()=>state==='idle'?start():stop();
+
+/* ---------- list ---------- */
+function render(){
+  $('#ls').textContent='一覧 '+items.length;
+  const box=$('#list');box.replaceChildren();
+  if(!items.length){box.append(h('div',{className:'empty'},'録音するとここに並びます。'));return}
+  items.forEach(it=>{
+    if(!it._u)it._u=URL.createObjectURL(it.blob);
+    const nm=h('button',{className:'n',title:'タップで名前を変更'},it.name);
+    const rename=()=>{
+      const i=h('input',{className:'n edit',value:it.name,maxLength:60});
+      nm.replaceWith(i);i.focus();i.select();
+      const done=()=>{it.name=i.value.trim()||it.name;save(it);render()};
+      i.onblur=done;i.onkeydown=e=>{if(e.key==='Enter')i.blur()};
+    };
+    nm.onclick=rename;
+    const dl=h('button',{className:'b'},'保存・共有');dl.onclick=()=>share(it);
+    const rn=h('button',{className:'b'},'名前変更');rn.onclick=rename;
+    const rm=h('button',{className:'b'},'削除');let armed=0;
+    rm.onclick=()=>{if(!armed){armed=1;rm.textContent='もう一度タップで削除';setTimeout(()=>{armed=0;rm.textContent='削除'},3000);return}
+      items=items.filter(x=>x!==it);URL.revokeObjectURL(it._u);del(it);render()};
+    box.append(h('div',{className:'it'},nm,h('small',{},stamp(it.date)+'・'+fmt(it.dur)),
+      h('audio',{controls:true,src:it._u,preload:'metadata'}),h('div',{className:'acts'},dl,rn,rm)));
+  });
+}
+async function share(it){
+  const ext=/mp4|aac/.test(it.type)?'m4a':'webm';
+  const f=new File([it.blob],it.name.replace(/[\\/:*?"<>|]/g,'-')+'.'+ext,{type:it.type});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});
+    else{const a=h('a',{href:it._u,download:f.name});document.body.append(a);a.click();a.remove()}
+  }catch(e){if(e.name!=='AbortError')msg('保存できませんでした。もう一度試してください。')}
+}
+
+/* ---------- chord sheet frame ---------- */
+function openUrl(){
+  let v=$('#u').value.trim();if(!v)return;
+  if(!/^https?:\/\//i.test(v))v='https://'+v;
+  try{new URL(v)}catch(e){return msg('URLの形式が正しくありません。')}
+  msg('');$('#fr').src=v;$('#fr').hidden=false;$('#hint').hidden=true;
+  try{localStorage.setItem('chord-url',v)}catch(e){}
+}
+
+/* ---------- wiring ---------- */
+$('#rb').onclick=toggle;
+$('#pause').onclick=togglePause;
+$('#ls').onclick=()=>{const l=$('#list');l.hidden=!l.hidden};
+$('#go').onclick=openUrl;
+let zs=1;try{zs=parseFloat(localStorage.getItem('chord-zoom'))||1}catch(e){}
+function applyZoom(){const f=$('#fr');f.style.width=100/zs+'%';f.style.height=100/zs+'%';f.style.transform='scale('+zs+')';$('#zl').textContent=Math.round(zs*100)+'%';try{localStorage.setItem('chord-zoom',zs)}catch(e){}}
+$('#zo').onclick=()=>{zs=Math.max(.4,+(zs-.1).toFixed(1));applyZoom()};
+$('#zi').onclick=()=>{zs=Math.min(1.6,+(zs+.1).toFixed(1));applyZoom()};
+applyZoom();
+$('#u').onkeydown=e=>{if(e.key==='Enter')openUrl()};
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&!/INPUT|BUTTON|AUDIO/.test(document.activeElement.tagName)){e.preventDefault();toggle()}});
+document.addEventListener('visibilitychange',async()=>{
+  if(document.visibilityState==='visible'&&state!=='idle'){
+    if(ctx&&ctx.state==='suspended')try{await ctx.resume()}catch(e){}
+    try{if(navigator.wakeLock&&!lock.released===false)lock=await navigator.wakeLock.request('screen')}catch(e){}
+    const t=stream&&stream.getAudioTracks()[0];
+    if(t&&t.readyState==='ended'){msg('バックグラウンドで録音が止まりました。ここまでの音声を保存します。');stop()}
+  }});
+try{const v=localStorage.getItem('chord-url');if(v)$('#u').value=v}catch(e){}
+load();
+</script>
+</body>
+</html>
